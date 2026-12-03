@@ -86,6 +86,40 @@ end
 -- Remove noisy dots after folds
 vim.opt.fillchars = { fold = ' ' }
 
+local function set_diff_highlights()
+  vim.api.nvim_set_hl(0, 'DiffAdd', { bg = '#cfe8d5' })
+  vim.api.nvim_set_hl(0, 'DiffDelete', { bg = '#f3d4d4' })
+  vim.api.nvim_set_hl(0, 'DiffChange', { bg = '#d5e1f2' })
+  vim.api.nvim_set_hl(0, 'DiffText', { bg = '#b9cde8' })
+  vim.api.nvim_set_hl(0, 'GitSignsAddLn', { bg = '#e4f1e7' })
+  vim.api.nvim_set_hl(0, 'GitSignsChangeLn', { bg = '#e8edf5' })
+  vim.api.nvim_set_hl(0, 'GitSignsDeleteLn', { bg = '#f6e5e5' })
+end
+
+vim.api.nvim_create_autocmd('ColorScheme', {
+  callback = set_diff_highlights,
+})
+set_diff_highlights()
+
+vim.api.nvim_create_autocmd({ 'BufEnter', 'WinEnter', 'BufWinEnter' }, {
+  callback = function()
+    vim.wo.cursorline = not vim.wo.diff
+    if vim.wo.diff then
+      vim.wo.foldenable = false
+      vim.wo.signcolumn = 'no'
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd('OptionSet', {
+  pattern = 'diff',
+  callback = function()
+    if vim.v.option_new == '1' then
+      vim.wo.foldenable = false
+    end
+  end,
+})
+
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
 
@@ -122,15 +156,50 @@ vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper win
 -- Shows a vertical split diff of the current file against HEAD
 -- Uses a terminal buffer to display the git show output
 -- Useful for quickly seeing what changes you've made to the current file
-vim.keymap.set('n', '<C-p>', function()
+local function show_git_diff(revision)
   local git_root = vim.fn.system('git rev-parse --show-toplevel'):gsub('\n', '')
   local current_file = vim.fn.expand '%:p'
   local relative_path = current_file:gsub(git_root .. '/', '')
-  local cmd = string.format('vert diffsplit term://git --no-pager show HEAD:%s', vim.fn.fnameescape(relative_path))
-  vim.cmd(cmd)
+  local filetype = vim.bo.filetype
+  local historical_lines = vim.fn.systemlist { 'git', '-C', git_root, '--no-pager', 'show', revision .. ':' .. relative_path }
+  if vim.v.shell_error ~= 0 then
+    vim.notify('Unable to read the file from ' .. revision, vim.log.levels.ERROR)
+    return
+  end
+
+  local current_win = vim.api.nvim_get_current_win()
+  vim.cmd 'vert new'
+  local historical_buf = vim.api.nvim_get_current_buf()
+  vim.bo.buftype = 'nofile'
+  vim.bo.bufhidden = 'wipe'
+  vim.bo.swapfile = false
+  vim.api.nvim_buf_set_lines(historical_buf, 0, -1, false, historical_lines)
+  vim.api.nvim_buf_set_name(historical_buf, revision .. ':' .. relative_path)
+  vim.bo.filetype = filetype
+  vim.cmd 'diffthis'
+  vim.api.nvim_set_current_win(current_win)
+  vim.cmd 'diffthis'
+  vim.schedule(function()
+    set_diff_highlights()
+    vim.cmd 'windo setlocal nofoldenable'
+    vim.cmd 'windo setlocal signcolumn=no'
+    vim.cmd 'windo normal! zR'
+  end)
+end
+
+vim.keymap.set('n', '<C-p>', function()
+  show_git_diff 'HEAD'
 end, { desc = 'Show git diff for current file' })
 
-vim.keymap.set('n', '<leader>yp', function()
+vim.api.nvim_create_user_command('GitDiffPrevious', function()
+  show_git_diff 'HEAD^'
+end, { desc = 'Show current file against the previous commit' })
+
+vim.keymap.set('n', '<leader>gP', '<cmd>GitDiffPrevious<CR>', {
+  desc = 'git [P]iff against previous commit',
+})
+
+vim.keymap.set('n', '<leader>yo', function()
   vim.fn.setreg('+', vim.fn.expand '%:p')
 end, { desc = 'Copy file path' })
 
@@ -197,6 +266,7 @@ require('lazy').setup({
         topdelete = { text = '‾' },
         changedelete = { text = '~' },
       },
+      linehl = true,
     },
   },
 
@@ -261,12 +331,11 @@ require('lazy').setup({
       -- Document existing key chains
       spec = {
         { '<leader>c', group = '[C]ode', mode = { 'n', 'x' } },
-        { '<leader>d', group = '[D]ocument' },
-        { '<leader>r', group = '[R]ename' },
+        { '<leader>l', group = '[L]SP', mode = { 'n', 'x' } },
         { '<leader>s', group = '[S]earch' },
-        { '<leader>w', group = '[W]orkspace' },
+        { '<leader>y', group = '[Y]ank' },
         { '<leader>t', group = '[T]oggle' },
-        { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
+        { '<leader>g', group = '[G]it', mode = { 'n', 'v' } },
       },
     },
   },
@@ -544,23 +613,23 @@ require('lazy').setup({
           -- Jump to the type of the word under your cursor.
           --  Useful when you're not sure what type a variable is and you want to see
           --  the definition of its *type*, not where it was *defined*.
-          map('<leader>D', require('telescope.builtin').lsp_type_definitions, 'Type [D]efinition')
+          map('<leader>lD', require('telescope.builtin').lsp_type_definitions, 'Type [D]efinition')
 
           -- Fuzzy find all the symbols in your current document.
           --  Symbols are things like variables, functions, types, etc.
-          map('<leader>ds', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
+          map('<leader>ls', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
 
           -- Fuzzy find all the symbols in your current workspace.
           --  Similar to document symbols, except searches over your entire project.
-          map('<leader>ws', require('telescope.builtin').lsp_dynamic_workspace_symbols, '[W]orkspace [S]ymbols')
+          map('<leader>lw', require('telescope.builtin').lsp_dynamic_workspace_symbols, '[W]orkspace [S]ymbols')
 
           -- Rename the variable under your cursor.
           --  Most Language Servers support renaming across files, etc.
-          map('<leader>rn', vim.lsp.buf.rename, '[R]e[n]ame')
+          map('<leader>lr', vim.lsp.buf.rename, '[R]e[n]ame')
 
           -- Execute a code action, usually your cursor needs to be on top of an error
           -- or a suggestion from your LSP for this to activate.
-          map('<leader>ca', vim.lsp.buf.code_action, '[C]ode [A]ction', { 'n', 'x' })
+          map('<leader>la', vim.lsp.buf.code_action, '[C]ode [A]ction', { 'n', 'x' })
 
           -- WARN: This is not Goto Definition, this is Goto Declaration.
           --  For example, in C this would take you to the header.
