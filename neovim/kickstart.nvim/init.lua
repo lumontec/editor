@@ -123,13 +123,16 @@ vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper win
 -- Uses a terminal buffer to display the git show output
 -- Useful for quickly seeing what changes you've made to the current file
 vim.keymap.set('n', '<C-p>', function()
-    local git_root = vim.fn.system('git rev-parse --show-toplevel'):gsub('\n', '')
-    local current_file = vim.fn.expand('%:p')
-    local relative_path = current_file:gsub(git_root .. '/', '')
-    local cmd = string.format('vert diffsplit term://git --no-pager show HEAD:%s', vim.fn.fnameescape(relative_path))
-    vim.cmd(cmd)
+  local git_root = vim.fn.system('git rev-parse --show-toplevel'):gsub('\n', '')
+  local current_file = vim.fn.expand '%:p'
+  local relative_path = current_file:gsub(git_root .. '/', '')
+  local cmd = string.format('vert diffsplit term://git --no-pager show HEAD:%s', vim.fn.fnameescape(relative_path))
+  vim.cmd(cmd)
 end, { desc = 'Show git diff for current file' })
 
+vim.keymap.set('n', '<leader>yp', function()
+  vim.fn.setreg('+', vim.fn.expand '%:p')
+end, { desc = 'Copy file path' })
 
 -- [[ Basic Autocommands ]]
 --  See `:help lua-guide-autocommands`
@@ -326,10 +329,10 @@ require('lazy').setup({
         --  All the info you're looking for is in `:help telescope.setup()`
         --
         defaults = {
-          results_show_immediately = true,  -- Show results as they come in
-          debounce_timer = 10,             -- Lower value = more frequent updates
-          disable_coordinates = true,       -- Optional: might improve performance
-          sorting_strategy = "ascending",   -- Show new results at the top
+          results_show_immediately = true, -- Show results as they come in
+          debounce_timer = 10, -- Lower value = more frequent updates
+          disable_coordinates = true, -- Optional: might improve performance
+          sorting_strategy = 'ascending', -- Show new results at the top
           generic_sorter = require('telescope.sorters').get_generic_fuzzy_sorter,
           -- mappings = {
           --   i = { ['<c-enter>'] = 'to_fuzzy_refine' },
@@ -570,6 +573,11 @@ require('lazy').setup({
       local servers = {
         clangd = {
           filetypes = { 'c', 'h', 'cpp', 'hpp', 'cu', 'cuh', 'objc', 'objcpp', 'cuda', 'C', 'H' },
+          on_attach = function(client, bufnr)
+            -- Disable clangd formatting (prevents auto format-on-save mess)
+            client.server_capabilities.documentFormattingProvider = false
+            client.server_capabilities.documentRangeFormattingProvider = false
+          end,
         },
         gopls = {},
         pyright = {
@@ -606,7 +614,6 @@ require('lazy').setup({
             },
           },
         },
-
       }
 
       -- Ensure the servers and tools above are installed
@@ -950,6 +957,27 @@ vim.api.nvim_create_autocmd('VimEnter', {
 })
 
 require 'custom.cpp_switch'
+
+local function yank_ai_context()
+  local filename = vim.fn.expand '%:p'
+  local start_line = vim.fn.line "'<"
+  local end_line = vim.fn.line "'>"
+
+  -- Yank visual selection into temporary register z
+  vim.cmd 'normal! "zy'
+  local selection = vim.fn.getreg 'z'
+
+  local filetype = vim.bo.filetype
+
+  local text = string.format('File: %s\nLines: %d-%d\n\n```%s\n%s\n```', filename, start_line, end_line, filetype, selection)
+
+  vim.fn.setreg('+', text)
+  vim.notify 'AI context copied'
+end
+
+vim.keymap.set('x', 'yai', yank_ai_context, {
+  desc = 'Yank AI context',
+})
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
