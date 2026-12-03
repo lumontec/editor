@@ -332,6 +332,7 @@ require('lazy').setup({
           results_show_immediately = true, -- Show results as they come in
           debounce_timer = 10, -- Lower value = more frequent updates
           disable_coordinates = true, -- Optional: might improve performance
+          path_display = { 'filename_first' },
           sorting_strategy = 'ascending', -- Show new results at the top
           generic_sorter = require('telescope.sorters').get_generic_fuzzy_sorter,
           -- mappings = {
@@ -352,6 +353,56 @@ require('lazy').setup({
 
       -- See `:help telescope.builtin`
       local builtin = require 'telescope.builtin'
+      local pickers = require 'telescope.pickers'
+      local finders = require 'telescope.finders'
+      local sorters = require 'telescope.sorters'
+      local actions = require 'telescope.actions'
+      local action_state = require 'telescope.actions.state'
+
+      local function git_changed_files(args, description)
+        local root = vim.fn.systemlist { 'git', 'rev-parse', '--show-toplevel' }[1]
+        if vim.v.shell_error ~= 0 or not root then
+          vim.notify('Not inside a Git repository', vim.log.levels.ERROR)
+          return
+        end
+
+        local files = vim.fn.systemlist(vim.list_extend({ 'git', '-C', root }, args))
+        if vim.v.shell_error ~= 0 then
+          vim.notify('Git command failed', vim.log.levels.ERROR)
+          return
+        end
+        if #files == 0 then
+          vim.notify('No changed files', vim.log.levels.INFO)
+          return
+        end
+
+        pickers
+          .new({}, {
+            prompt_title = description,
+            finder = finders.new_table {
+              results = files,
+              entry_maker = function(file)
+                return {
+                  value = file,
+                  display = file,
+                  ordinal = file,
+                  filename = root .. '/' .. file,
+                }
+              end,
+            },
+            sorter = sorters.get_generic_fuzzy_sorter {},
+            attach_mappings = function(_, map)
+              actions.select_default:replace(function(prompt_bufnr)
+                local entry = action_state.get_selected_entry()
+                actions.close(prompt_bufnr)
+                vim.cmd.edit(vim.fn.fnameescape(entry.filename))
+              end)
+              return true
+            end,
+          })
+          :find()
+      end
+
       vim.keymap.set('n', '<leader>sh', builtin.help_tags, { desc = '[S]earch [H]elp' })
       vim.keymap.set('n', '<leader>sk', builtin.keymaps, { desc = '[S]earch [K]eymaps' })
       vim.keymap.set('n', '<leader>sf', builtin.find_files, { desc = '[S]earch [F]iles' })
@@ -360,7 +411,19 @@ require('lazy').setup({
       vim.keymap.set('n', '<leader>sg', builtin.live_grep, { desc = '[S]earch by [G]rep' })
       vim.keymap.set('n', '<leader>sd', builtin.diagnostics, { desc = '[S]earch [D]iagnostics' })
       vim.keymap.set('n', '<leader>sr', builtin.resume, { desc = '[S]earch [R]esume' })
-      vim.keymap.set('n', '<leader>s.', builtin.oldfiles, { desc = '[S]earch Recent Files ("." for repeat)' })
+      vim.keymap.set('n', '<leader>s.', function()
+        builtin.oldfiles {
+          path_display = { 'truncate' },
+          previewer = false,
+          sort_lastused = true,
+        }
+      end, { desc = '[S]earch Recent Files ("." for repeat)' })
+      vim.keymap.set('n', '<leader>sD', function()
+        git_changed_files({ 'diff', 'HEAD', '--name-only', '--diff-filter=ACMR' }, 'Git Changes')
+      end, { desc = '[S]earch current git [D]iff files' })
+      vim.keymap.set('n', '<leader>sC', function()
+        git_changed_files({ 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD', '--diff-filter=ACMR' }, 'Files in Last Commit')
+      end, { desc = '[S]earch files in last git [C]ommit' })
       vim.keymap.set('n', '<leader><leader>', builtin.buffers, { desc = '[ ] Find existing buffers' })
 
       -- Slightly advanced example of overriding default behavior and theme
@@ -907,7 +970,7 @@ require('lazy').setup({
   -- require 'kickstart.plugins.lint',
   -- require 'kickstart.plugins.autopairs',
   require 'kickstart.plugins.neo-tree',
-  -- require 'kickstart.plugins.gitsigns', -- adds gitsigns recommend keymaps
+  require 'kickstart.plugins.gitsigns', -- adds gitsigns recommend keymaps
 
   -- NOTE: The import below can automatically add your own plugins, configuration, etc from `lua/custom/plugins/*.lua`
   --    This is the easiest way to modularize your config.
