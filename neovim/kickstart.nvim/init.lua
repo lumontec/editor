@@ -86,40 +86,6 @@ end
 -- Remove noisy dots after folds
 vim.opt.fillchars = { fold = ' ' }
 
-local function set_diff_highlights()
-  vim.api.nvim_set_hl(0, 'DiffAdd', { bg = '#cfe8d5' })
-  vim.api.nvim_set_hl(0, 'DiffDelete', { bg = '#f3d4d4' })
-  vim.api.nvim_set_hl(0, 'DiffChange', { bg = '#d5e1f2' })
-  vim.api.nvim_set_hl(0, 'DiffText', { bg = '#b9cde8' })
-  vim.api.nvim_set_hl(0, 'GitSignsAddLn', { bg = '#e4f1e7' })
-  vim.api.nvim_set_hl(0, 'GitSignsChangeLn', { bg = '#e8edf5' })
-  vim.api.nvim_set_hl(0, 'GitSignsDeleteLn', { bg = '#f6e5e5' })
-end
-
-vim.api.nvim_create_autocmd('ColorScheme', {
-  callback = set_diff_highlights,
-})
-set_diff_highlights()
-
-vim.api.nvim_create_autocmd({ 'BufEnter', 'WinEnter', 'BufWinEnter' }, {
-  callback = function()
-    vim.wo.cursorline = not vim.wo.diff
-    if vim.wo.diff then
-      vim.wo.foldenable = false
-      vim.wo.signcolumn = 'no'
-    end
-  end,
-})
-
-vim.api.nvim_create_autocmd('OptionSet', {
-  pattern = 'diff',
-  callback = function()
-    if vim.v.option_new == '1' then
-      vim.wo.foldenable = false
-    end
-  end,
-})
-
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
 
@@ -152,52 +118,6 @@ vim.keymap.set('n', '<C-h>', '<C-w><C-h>', { desc = 'Move focus to the left wind
 vim.keymap.set('n', '<C-l>', '<C-w><C-l>', { desc = 'Move focus to the right window' })
 vim.keymap.set('n', '<C-j>', '<C-w><C-j>', { desc = 'Move focus to the lower window' })
 vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper window' })
-
--- Shows a vertical split diff of the current file against HEAD
--- Uses a terminal buffer to display the git show output
--- Useful for quickly seeing what changes you've made to the current file
-local function show_git_diff(revision)
-  local git_root = vim.fn.system('git rev-parse --show-toplevel'):gsub('\n', '')
-  local current_file = vim.fn.expand '%:p'
-  local relative_path = current_file:gsub(git_root .. '/', '')
-  local filetype = vim.bo.filetype
-  local historical_lines = vim.fn.systemlist { 'git', '-C', git_root, '--no-pager', 'show', revision .. ':' .. relative_path }
-  if vim.v.shell_error ~= 0 then
-    vim.notify('Unable to read the file from ' .. revision, vim.log.levels.ERROR)
-    return
-  end
-
-  local current_win = vim.api.nvim_get_current_win()
-  vim.cmd 'vert new'
-  local historical_buf = vim.api.nvim_get_current_buf()
-  vim.bo.buftype = 'nofile'
-  vim.bo.bufhidden = 'wipe'
-  vim.bo.swapfile = false
-  vim.api.nvim_buf_set_lines(historical_buf, 0, -1, false, historical_lines)
-  vim.api.nvim_buf_set_name(historical_buf, revision .. ':' .. relative_path)
-  vim.bo.filetype = filetype
-  vim.cmd 'diffthis'
-  vim.api.nvim_set_current_win(current_win)
-  vim.cmd 'diffthis'
-  vim.schedule(function()
-    set_diff_highlights()
-    vim.cmd 'windo setlocal nofoldenable'
-    vim.cmd 'windo setlocal signcolumn=no'
-    vim.cmd 'windo normal! zR'
-  end)
-end
-
-vim.keymap.set('n', '<C-p>', function()
-  show_git_diff 'HEAD'
-end, { desc = 'Show git diff for current file' })
-
-vim.api.nvim_create_user_command('GitDiffPrevious', function()
-  show_git_diff 'HEAD^'
-end, { desc = 'Show current file against the previous commit' })
-
-vim.keymap.set('n', '<leader>gP', '<cmd>GitDiffPrevious<CR>', {
-  desc = 'git [P]iff against previous commit',
-})
 
 vim.keymap.set('n', '<leader>yo', function()
   vim.fn.setreg('+', vim.fn.expand '%:p')
@@ -258,6 +178,7 @@ require('lazy').setup({
   -- See `:help gitsigns` to understand what the configuration keys do
   { -- Adds git related signs to the gutter, as well as utilities for managing changes
     'lewis6991/gitsigns.nvim',
+    commit = 'fc56fc25cfc3dc3f24266508aa4a7096102eb6a6',
     opts = {
       signs = {
         add = { text = '+' },
@@ -266,7 +187,6 @@ require('lazy').setup({
         topdelete = { text = '‾' },
         changedelete = { text = '~' },
       },
-      linehl = true,
     },
   },
 
@@ -541,12 +461,20 @@ require('lazy').setup({
   {
     -- Main LSP Configuration
     'neovim/nvim-lspconfig',
+    commit = '696ac53289280a29a349f3e68624e23129341126',
     dependencies = {
       -- Automatically install LSPs and related tools to stdpath for Neovim
       -- Mason must be loaded before its dependents so we need to set it up here.
       -- NOTE: `opts = {}` is the same as calling `require('mason').setup({})`
-      { 'williamboman/mason.nvim', opts = {} },
-      'williamboman/mason-lspconfig.nvim',
+      {
+        'williamboman/mason.nvim',
+        commit = 'e2f7f9044ec30067bc11800a9e266664b88cda22',
+        opts = {},
+      },
+      {
+        'williamboman/mason-lspconfig.nvim',
+        commit = 'f75e877f5266e87523eb5a18fcde2081820d087b',
+      },
       'WhoIsSethDaniel/mason-tool-installer.nvim',
 
       -- Useful status updates for LSP.
@@ -768,6 +696,7 @@ require('lazy').setup({
       require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
       require('mason-lspconfig').setup {
+        automatic_enable = false,
         handlers = {
           function(server_name)
             local server = servers[server_name] or {}
@@ -1001,6 +930,7 @@ require('lazy').setup({
   },
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
+    commit = '824bf8455fd670186986fb3eb46fcaa4c5460949',
     build = ':TSUpdate',
     main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
