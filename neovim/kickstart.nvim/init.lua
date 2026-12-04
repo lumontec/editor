@@ -86,6 +86,21 @@ end
 -- Remove noisy dots after folds
 vim.opt.fillchars = { fold = ' ' }
 
+local function set_gitsigns_highlights()
+  vim.api.nvim_set_hl(0, 'GitSignsAddLn', { bg = '#d8e8dc', ctermbg = 194 })
+  vim.api.nvim_set_hl(0, 'GitSignsChangeLn', { bg = '#eaf0f7', ctermbg = 189 })
+  vim.api.nvim_set_hl(0, 'GitSignsDeleteLn', { bg = '#E8CCCC', ctermbg = 224 })
+  vim.api.nvim_set_hl(0, 'DiffAdd', { bg = '#d8e8dc', ctermbg = 194 })
+  vim.api.nvim_set_hl(0, 'DiffChange', { bg = '#eaf0f7', ctermbg = 189 })
+  vim.api.nvim_set_hl(0, 'DiffDelete', { bg = '#E8CCCC', ctermbg = 224 })
+  vim.api.nvim_set_hl(0, 'DiffText', { bg = '#e3edf8', ctermbg = 189 })
+end
+
+vim.api.nvim_create_autocmd('ColorScheme', {
+  callback = set_gitsigns_highlights,
+})
+set_gitsigns_highlights()
+
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
 
@@ -187,6 +202,7 @@ require('lazy').setup({
         topdelete = { text = '‾' },
         changedelete = { text = '~' },
       },
+      linehl = true,
     },
   },
 
