@@ -373,8 +373,10 @@ require('lazy').setup({
       local sorters = require 'telescope.sorters'
       local actions = require 'telescope.actions'
       local action_state = require 'telescope.actions.state'
+      local previewers = require 'telescope.previewers'
 
-      local function git_changed_files(args, description)
+      local function git_changed_files(args, description, preview_args)
+        preview_args = preview_args or { 'diff', 'HEAD' }
         local root = vim.fn.systemlist { 'git', 'rev-parse', '--show-toplevel' }[1]
         if vim.v.shell_error ~= 0 or not root then
           vim.notify('Not inside a Git repository', vim.log.levels.ERROR)
@@ -406,6 +408,18 @@ require('lazy').setup({
               end,
             },
             sorter = sorters.get_generic_fuzzy_sorter {},
+            previewer = previewers.new_buffer_previewer {
+              title = 'Git diff',
+              define_preview = function(self, entry)
+                local diff = vim.fn.systemlist(vim.list_extend({
+                  'git',
+                  '-C',
+                  root,
+                }, vim.list_extend(vim.deepcopy(preview_args), { '--', entry.value })))
+                vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, diff)
+                vim.bo[self.state.bufnr].filetype = 'diff'
+              end,
+            },
             attach_mappings = function(_, map)
               actions.select_default:replace(function(prompt_bufnr)
                 local entry = action_state.get_selected_entry()
@@ -437,8 +451,19 @@ require('lazy').setup({
         git_changed_files({ 'diff', 'HEAD', '--name-only', '--diff-filter=ACMR' }, 'Git Changes')
       end, { desc = '[S]earch current git [D]iff files' })
       vim.keymap.set('n', '<leader>sC', function()
-        git_changed_files({ 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD', '--diff-filter=ACMR' }, 'Files in Last Commit')
+        git_changed_files(
+          { 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD', '--diff-filter=ACMR' },
+          'Files in Last Commit',
+          { 'show', '--format=', 'HEAD' }
+        )
       end, { desc = '[S]earch files in last git [C]ommit' })
+      vim.keymap.set('n', '<leader>sP', function()
+        git_changed_files(
+          { 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD^', '--diff-filter=ACMR' },
+          'Files in Previous Commit',
+          { 'show', '--format=', 'HEAD^' }
+        )
+      end, { desc = '[S]earch files in previous git [P]ommit' })
       vim.keymap.set('n', '<leader><leader>', builtin.buffers, { desc = '[ ] Find existing buffers' })
 
       -- Slightly advanced example of overriding default behavior and theme
