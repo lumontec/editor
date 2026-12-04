@@ -111,6 +111,16 @@ vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 -- Diagnostic keymaps
 vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
 
+vim.keymap.set('n', '<leader>h?', function()
+  vim.notify(table.concat({
+    'zR       Expand all folds',
+    ']c / [c  Next / previous Git change in the current file',
+    '<Space>sD Show files in the current Git diff',
+    '<Space>sC Show files modified in the last commit',
+    '<Space>s. Show recently opened files',
+  }, '\n'), vim.log.levels.INFO, { title = 'Neovim reminders' })
+end, { desc = 'Show command reminders' })
+
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
 -- is not what someone will guess without a bit more experience.
@@ -202,7 +212,6 @@ require('lazy').setup({
         topdelete = { text = '‾' },
         changedelete = { text = '~' },
       },
-      linehl = true,
     },
   },
 
@@ -272,6 +281,7 @@ require('lazy').setup({
         { '<leader>y', group = '[Y]ank' },
         { '<leader>t', group = '[T]oggle' },
         { '<leader>g', group = '[G]it', mode = { 'n', 'v' } },
+        { '<leader>h', group = '[H]elp' },
       },
     },
   },
